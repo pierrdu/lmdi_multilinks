@@ -19,7 +19,7 @@ class multilinks_module
 
 	public function main ($id, $mode)
 	{
-		global $language, $db, $template, $request, $phpbb_container, $table_prefix;
+		global $language, $db, $template, $request, $phpbb_container, $table_prefix, $user;
 
 		$this->ext_path = $phpbb_container->get('lmdi.multilinks.multilinks_path_helper')->get_ext_path_web ();
 
@@ -27,6 +27,7 @@ class multilinks_module
 		$this->table = $table_prefix . 'lmdi_multilinks';
 
 		$language->add_lang ('acp_multilinks', 'lmdi/multilinks');
+		$template->assign_var('ML_TIMEZONE', $language->lang('ACP_ML_TIMEZONE', $user->timezone->getName()));
 		$this->tpl_name = 'acp_multilinks_body';
 		$this->page_title = $language->lang('ACP_MULTILINKS_TITLE');
 
@@ -112,6 +113,8 @@ class multilinks_module
 						'ICON_NO'		=> $row['usicon']==false ? 'CHECKED' : '',
 						'FILE_YES'	=> $row['usfile']==true ? 'CHECKED' : '',
 						'FILE_NO'		=> $row['usfile']==false ? 'CHECKED' : '',
+						'START_TIME'	=> $this->time_to_input ($row['start_time']),
+						'END_TIME'	=> $this->time_to_input ($row['end_time']),
 						'PP_ACTION'	=> $this->u_action . '&amp;action=edit&amp;ppap='.$ppap,
 						'S_ED_URL'	=> true,
 						'S_ED_PP'	=> $ppap == 'pp' ? true : false,
@@ -134,6 +137,8 @@ class multilinks_module
 						'ICON_NO'		=> '',
 						'FILE_YES'	=> '',
 						'FILE_NO'		=> 'CHECKED',
+						'START_TIME'	=> '',
+						'END_TIME'	=> '',
 						'PP_ACTION'	=> $this->u_action . '&amp;action=add&amp;ppap='.$ppap,
 						'S_ADD_URL'	=> true,
 						'S_ADD_PP'	=> $ppap == 'pp' ? true : false,
@@ -237,6 +242,8 @@ class multilinks_module
 				'ENABLED'			=> $row['enabled'] ? $str_checked : $str_unchecked,
 				'GUESTS'			=> $row['guests'] ? $str_checked : $str_unchecked,
 				'BLANK'			=> $row['blank'] ? $str_checked : $str_unchecked,
+				'SCHEDULE'		=> $this->schedule_text ($row['start_time'], $row['end_time']),
+				'SCHEDULE_STATE'	=> $this->schedule_state ($row['start_time'], $row['end_time']),
 				'U_ML_MOVE_UP'		=> $this->u_action . "&amp;action=move_up&amp;ppap=$ppap&amp;uid=$uid$str_pid&amp;hash=" . generate_link_hash($form_name),
 				'U_ML_MOVE_DOWN'	=> $this->u_action . "&amp;action=move_down&amp;ppap=$ppap&amp;uid=$uid$str_nid&amp;hash=" . generate_link_hash($form_name),
 				'U_ML_EDIT'		=> $this->u_action . "&amp;action=edit&amp;ppap=$ppap&amp;uid=$uid",
@@ -260,6 +267,99 @@ class multilinks_module
 	}
 
 
+	/**
+	* Unix timestamp => value of a datetime-local input, in the admin's timezone.
+	* 0 (no limit) gives an empty field.
+	*/
+	private function time_to_input ($time)
+	{
+		global $user;
+
+		$time = (int) $time;
+		if (!$time)
+		{
+			return '';
+		}
+		$date = new \DateTime('@' . $time);
+		$date->setTimezone($user->timezone);
+		return $date->format('Y-m-d\TH:i');
+	}
+
+
+	/**
+	* Value of a datetime-local input, in the admin's timezone => Unix timestamp.
+	* Returns 0 for an empty field (no limit) and false if the value is not a valid date.
+	* Also accepts a space instead of the "T", for browsers which show a plain text field.
+	*/
+	private function input_to_time ($value)
+	{
+		global $user;
+
+		$value = trim ($value);
+		if ($value === '')
+		{
+			return 0;
+		}
+		$value = str_replace (' ', 'T', $value);
+		foreach (array('Y-m-d\TH:i:s', 'Y-m-d\TH:i') as $format)
+		{
+			$date = \DateTime::createFromFormat('!' . $format, $value, $user->timezone);
+			// The round trip rejects overflowing values such as 2027-02-31
+			if ($date !== false && $date->format($format) === $value)
+			{
+				return $date->getTimestamp();
+			}
+		}
+		return false;
+	}
+
+
+	/**
+	* Display window for the list of links, e.g. "From 1 Feb 2027 until 1 May 2027".
+	*/
+	private function schedule_text ($start, $end)
+	{
+		global $user, $language;
+
+		$start = (int) $start;
+		$end = (int) $end;
+		if ($start && $end)
+		{
+			return $language->lang('ML_SCHEDULE_BETWEEN', $user->format_date($start), $user->format_date($end));
+		}
+		if ($start)
+		{
+			return $language->lang('ML_SCHEDULE_FROM', $user->format_date($start));
+		}
+		if ($end)
+		{
+			return $language->lang('ML_SCHEDULE_UNTIL', $user->format_date($end));
+		}
+		return $language->lang('ML_SCHEDULE_ALWAYS');
+	}
+
+
+	/**
+	* Where the link stands in its display window right now: '' (inside it),
+	* the "not yet" text or the "ended" text.
+	*/
+	private function schedule_state ($start, $end)
+	{
+		global $language;
+
+		$now = time();
+		if ((int) $end && (int) $end <= $now)
+		{
+			return $language->lang('ML_SCHEDULE_ENDED');
+		}
+		if ((int) $start > $now)
+		{
+			return $language->lang('ML_SCHEDULE_UPCOMING');
+		}
+		return '';
+	}
+
+
 	private function validation_data ($ppap)
 	{
 		global $request, $db, $language;
@@ -280,7 +380,21 @@ class multilinks_module
 		$blank = (int) $request->variable('ml_blank', false);
 		$use_icon = (int) $request->variable('use_icon', false);
 		$use_file = (int) $request->variable('use_file', false);
+		$start_time = $this->input_to_time ($request->variable('ml_start', ''));
+		$end_time = $this->input_to_time ($request->variable('ml_end', ''));
 		$sort = $uid;
+		// Display window: dates must parse, and the end must come after the start
+		foreach (array('ml_start' => $start_time, 'ml_end' => $end_time) as $field => $time)
+		{
+			if ($time === false)
+			{
+				trigger_error($language->lang('ACP_ML_DATE_INVALID', $request->variable($field, '', true)) . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+		}
+		if ($start_time && $end_time && $end_time <= $start_time)
+		{
+			trigger_error($language->lang('ACP_ML_END_BEFORE_START') . adm_back_link($this->u_action), E_USER_WARNING);
+		}
 		// Using icon by default
 		if (!$use_file && !$use_icon)
 		{
@@ -302,8 +416,8 @@ class multilinks_module
 		if ($uid == -1)
 		{
 			$sql = "INSERT INTO ". $this->table ."
-				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests) 
-				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests)";
+				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests, start_time, end_time)
+				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests, $start_time, $end_time)";
 			$db->sql_query($sql);
 			$uid = $db->sql_nextid();
 			$sql = "UPDATE " . $this->table . " SET sort = $uid WHERE item_id = $uid";
@@ -322,7 +436,9 @@ class multilinks_module
 				blank = $blank,
 				usicon = $use_icon,
 				usfile = $use_file,
-				guests = $guests
+				guests = $guests,
+				start_time = $start_time,
+				end_time = $end_time
 				WHERE sort = $uid";
 			$db->sql_query($sql);
 		}

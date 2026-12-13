@@ -84,7 +84,13 @@ class listener implements EventSubscriberInterface
 
 	private function local_assign_block_vars($ppap, $block)
 	{
-		$sql = "SELECT * FROM " . $this->table . " WHERE ppap = $ppap AND enabled = 1 ORDER BY sort";
+		// Only links inside their display window (0 = no limit on that side)
+		$now = time();
+		$sql = "SELECT * FROM " . $this->table . "
+			WHERE ppap = $ppap AND enabled = 1
+				AND (start_time = 0 OR start_time <= $now)
+				AND (end_time = 0 OR end_time > $now)
+			ORDER BY sort";
 		$result = $this->db->sql_query($sql);
 		while ($row = $this->db->sql_fetchrow($result))
 		{

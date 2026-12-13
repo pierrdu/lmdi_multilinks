@@ -12,6 +12,12 @@
   `Enable` link.
 7. Settings under the Extensions tab.
 
+## Scheduling links
+
+Each link can have an optional **Show from** and **Show until** date and time, set in its edit form. The link is only shown in the navbar between those times, so a seasonal or event link can be set up in advance and comes down on its own. Leave either field empty for no limit on that side. The link still has to be enabled.
+
+Times are entered in the admin's board timezone. The list of links shows each link's window, and marks links that are not shown yet or have ended.
+
 ## Uninstall
 
 1. Navigate in the ACP to `Customise -> Extension Management -> Extensions`.
