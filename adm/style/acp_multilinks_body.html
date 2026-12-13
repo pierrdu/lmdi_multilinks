@@ -139,13 +139,15 @@
 			<dd><input type="checkbox" class="radio" id="ml_enabled" name="ml_enabled" value="1" {{ ENABLED }} /></dd>
 		</dl>
 		<dl>
-			<dt><label for="ml_start">{{ lang('ACP_MULTILINK_START') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_START_EXPLAIN') }}</dt>
-			<dd><input type="datetime-local" class="ml-datetime" id="ml_start" name="ml_start" value="{{ START_TIME }}" placeholder="YYYY-MM-DD HH:MM" />
+			<dt><label for="ml_start_date">{{ lang('ACP_MULTILINK_START') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_START_EXPLAIN') }}</dt>
+			<dd><input type="date" class="ml-datetime" id="ml_start_date" name="ml_start_date" data-group="ml_start" value="{{ START_DATE }}" placeholder="YYYY-MM-DD" title="{{ lang('ACP_ML_DATE') }}" />
+				<input type="time" class="ml-datetime" id="ml_start_time" name="ml_start_time" data-group="ml_start" value="{{ START_TIME }}" placeholder="HH:MM" title="{{ lang('ACP_ML_TIME') }}" />
 				<input type="button" class="button2 ml-datetime-clear" data-target="ml_start" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
 		</dl>
 		<dl>
-			<dt><label for="ml_end">{{ lang('ACP_MULTILINK_END') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_END_EXPLAIN') }}</dt>
-			<dd><input type="datetime-local" class="ml-datetime" id="ml_end" name="ml_end" value="{{ END_TIME }}" placeholder="YYYY-MM-DD HH:MM" />
+			<dt><label for="ml_end_date">{{ lang('ACP_MULTILINK_END') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_END_EXPLAIN') }}</dt>
+			<dd><input type="date" class="ml-datetime" id="ml_end_date" name="ml_end_date" data-group="ml_end" value="{{ END_DATE }}" placeholder="YYYY-MM-DD" title="{{ lang('ACP_ML_DATE') }}" />
+				<input type="time" class="ml-datetime" id="ml_end_time" name="ml_end_time" data-group="ml_end" value="{{ END_TIME }}" placeholder="HH:MM" title="{{ lang('ACP_ML_TIME') }}" />
 				<input type="button" class="button2 ml-datetime-clear" data-target="ml_end" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
 		</dl>
 		<dl>
@@ -200,49 +202,43 @@ document.onreadystatechange = function() {
 	}).trigger('init_toggle');
 };
 
-// Date fields: an empty one looks empty (browsers otherwise show today's date greyed out,
-// which reads as a disabled field), one with a value gets a Clear button, and picking a date
-// into an empty field sets the time to midnight rather than the current time.
+// Date and time fields: an empty one looks empty (browsers otherwise show today's date or the
+// current time greyed out, which reads as a disabled field), and each pair gets a Clear button
+// while either field has a value. An empty time is saved as midnight.
 // Plain JavaScript: the ACP only loads jQuery in the footer, after this script.
 (function () {
-	var fields = document.querySelectorAll('input.ml-datetime');
-	for (var i = 0; i < fields.length; i++) {
-		(function (field) {
-			var clear = document.querySelector('.ml-datetime-clear[data-target="' + field.id + '"]');
-			// badInput: partly typed, so the value is still '' but the field is not empty
-			var is_empty = function () {
-				return field.value === '' && !(field.validity && field.validity.badInput);
-			};
-			var was_empty = is_empty();
+	var is_empty = function (field) {
+		// badInput: partly typed, so the value is still '' but the field is not empty
+		return field.value === '' && !(field.validity && field.validity.badInput);
+	};
+	var clears = document.querySelectorAll('.ml-datetime-clear');
+	for (var i = 0; i < clears.length; i++) {
+		(function (clear) {
+			var fields = document.querySelectorAll('input.ml-datetime[data-group="' + clear.getAttribute('data-target') + '"]');
 			var update = function () {
-				var empty = is_empty();
-				was_empty = empty;
-				field.classList.toggle('ml-empty', empty);
-				if (clear) {
-					clear.style.display = empty ? 'none' : '';
+				var all_empty = true;
+				for (var j = 0; j < fields.length; j++) {
+					var empty = is_empty(fields[j]);
+					fields[j].classList.toggle('ml-empty', empty);
+					all_empty = all_empty && empty;
 				}
+				clear.style.display = all_empty ? 'none' : '';
 			};
-			field.addEventListener('input', function () {
-				// A whole date and time at once into an empty field comes from the date picker, which fills
-				// the time with the current time. Typing goes through partly filled states (seen on keyup),
-				// so a typed time is left alone.
-				if (was_empty && field.value !== '') {
-					field.value = field.value.substring(0, 10) + 'T00:00';
+			for (var j = 0; j < fields.length; j++) {
+				// Partly typed values fire no input event, so look again after each key too
+				var events = ['input', 'change', 'blur', 'keyup'];
+				for (var k = 0; k < events.length; k++) {
+					fields[j].addEventListener(events[k], update);
+				}
+			}
+			clear.addEventListener('click', function () {
+				for (var j = 0; j < fields.length; j++) {
+					fields[j].value = '';
 				}
 				update();
 			});
-			// Partly typed values fire no input event, so look again after each key
-			field.addEventListener('keyup', update);
-			field.addEventListener('change', update);
-			field.addEventListener('blur', update);
-			if (clear) {
-				clear.addEventListener('click', function () {
-					field.value = '';
-					update();
-				});
-			}
 			update();
-		})(fields[i]);
+		})(clears[i]);
 	}
 })();
 // ]]>

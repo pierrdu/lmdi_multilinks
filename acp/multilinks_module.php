@@ -114,8 +114,10 @@ class multilinks_module
 						'ICON_NO'		=> $row['usicon']==false ? 'CHECKED' : '',
 						'FILE_YES'	=> $row['usfile']==true ? 'CHECKED' : '',
 						'FILE_NO'		=> $row['usfile']==false ? 'CHECKED' : '',
-						'START_TIME'	=> $this->time_to_input ($row['start_time'], $timezone),
-						'END_TIME'	=> $this->time_to_input ($row['end_time'], $timezone),
+						'START_DATE'	=> $this->time_to_input ($row['start_time'], $timezone, 'Y-m-d'),
+						'START_TIME'	=> $this->time_to_input ($row['start_time'], $timezone, 'H:i'),
+						'END_DATE'	=> $this->time_to_input ($row['end_time'], $timezone, 'Y-m-d'),
+						'END_TIME'	=> $this->time_to_input ($row['end_time'], $timezone, 'H:i'),
 						'PP_ACTION'	=> $this->u_action . '&amp;action=edit&amp;ppap='.$ppap,
 						'S_ED_URL'	=> true,
 						'S_ED_PP'	=> $ppap == 'pp' ? true : false,
@@ -139,7 +141,9 @@ class multilinks_module
 						'ICON_NO'		=> '',
 						'FILE_YES'	=> '',
 						'FILE_NO'		=> 'CHECKED',
+						'START_DATE'	=> '',
 						'START_TIME'	=> '',
+						'END_DATE'	=> '',
 						'END_TIME'	=> '',
 						'PP_ACTION'	=> $this->u_action . '&amp;action=add&amp;ppap='.$ppap,
 						'S_ADD_URL'	=> true,
@@ -292,10 +296,10 @@ class multilinks_module
 
 
 	/**
-	* Unix timestamp => value of a datetime-local input, in the given timezone.
+	* Unix timestamp => value of a date input ('Y-m-d') or a time input ('H:i'), in the given timezone.
 	* 0 (no limit) gives an empty field.
 	*/
-	private function time_to_input ($time, \DateTimeZone $timezone)
+	private function time_to_input ($time, \DateTimeZone $timezone, $format)
 	{
 		$time = (int) $time;
 		if (!$time)
@@ -304,7 +308,7 @@ class multilinks_module
 		}
 		$date = new \DateTime('@' . $time);
 		$date->setTimezone($timezone);
-		return $date->format('Y-m-d\TH:i');
+		return $date->format($format);
 	}
 
 
@@ -331,6 +335,32 @@ class multilinks_module
 			}
 		}
 		return false;
+	}
+
+
+	/**
+	* Values of a date input and a time input, in the given timezone => Unix timestamp.
+	* An empty time means midnight. Returns 0 when both are empty (no limit), null for a time
+	* without a date, and false if they do not make a valid date and time.
+	*/
+	private function inputs_to_time ($date, $time, \DateTimeZone $timezone)
+	{
+		$date = trim ($date);
+		$time = trim ($time);
+		if ($date === '' && $time === '')
+		{
+			return 0;
+		}
+		if ($date === '')
+		{
+			return null;
+		}
+		// Only a date and a time each: a date field holding a time as well is refused
+		if (strpos ($date, ' ') !== false || strpos ($date, 'T') !== false || strpos ($time, ' ') !== false)
+		{
+			return false;
+		}
+		return $this->input_to_time ($date . 'T' . ($time === '' ? '00:00' : $time), $timezone);
 	}
 
 
@@ -425,18 +455,26 @@ class multilinks_module
 			trigger_error($language->lang('ACP_ML_TIMEZONE_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
 		}
 		$timezone = new \DateTimeZone($tz_name);
-		$start_time = $this->input_to_time ($request->variable('ml_start', ''), $timezone);
-		$end_time = $this->input_to_time ($request->variable('ml_end', ''), $timezone);
 		$tz_name = $db->sql_escape ($tz_name);
 		$sort = $uid;
-		// Display window: dates must parse, and the end must come after the start
-		foreach (array('ml_start' => $start_time, 'ml_end' => $end_time) as $field => $time)
+		// Display window: a date (and optional time, midnight by default) that parses, and the end after the start
+		$times = array();
+		foreach (array('ml_start' => 'ACP_MULTILINK_START', 'ml_end' => 'ACP_MULTILINK_END') as $field => $label)
 		{
-			if ($time === false)
+			$date = $request->variable($field . '_date', '', true);
+			$time = $request->variable($field . '_time', '', true);
+			$times[$field] = $this->inputs_to_time ($date, $time, $timezone);
+			if ($times[$field] === null)
 			{
-				trigger_error($language->lang('ACP_ML_DATE_INVALID', $request->variable($field, '', true)) . adm_back_link($this->u_action), E_USER_WARNING);
+				trigger_error($language->lang('ACP_ML_TIME_WITHOUT_DATE', $language->lang($label)) . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+			if ($times[$field] === false)
+			{
+				trigger_error($language->lang('ACP_ML_DATE_INVALID', trim ($date . ' ' . $time)) . adm_back_link($this->u_action), E_USER_WARNING);
 			}
 		}
+		$start_time = $times['ml_start'];
+		$end_time = $times['ml_end'];
 		if ($start_time && $end_time && $end_time <= $start_time)
 		{
 			trigger_error($language->lang('ACP_ML_END_BEFORE_START') . adm_back_link($this->u_action), E_USER_WARNING);
