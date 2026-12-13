@@ -201,22 +201,38 @@ document.onreadystatechange = function() {
 };
 
 // Date fields: an empty one looks empty (browsers otherwise show today's date greyed out,
-// which reads as a disabled field), and one with a value gets a Clear button.
+// which reads as a disabled field), one with a value gets a Clear button, and picking a date
+// into an empty field sets the time to midnight rather than the current time.
 // Plain JavaScript: the ACP only loads jQuery in the footer, after this script.
 (function () {
 	var fields = document.querySelectorAll('input.ml-datetime');
 	for (var i = 0; i < fields.length; i++) {
 		(function (field) {
 			var clear = document.querySelector('.ml-datetime-clear[data-target="' + field.id + '"]');
+			// badInput: partly typed, so the value is still '' but the field is not empty
+			var is_empty = function () {
+				return field.value === '' && !(field.validity && field.validity.badInput);
+			};
+			var was_empty = is_empty();
 			var update = function () {
-				// badInput: partly typed, so the value is still '' but the field is not empty
-				var empty = field.value === '' && !(field.validity && field.validity.badInput);
+				var empty = is_empty();
+				was_empty = empty;
 				field.classList.toggle('ml-empty', empty);
 				if (clear) {
 					clear.style.display = empty ? 'none' : '';
 				}
 			};
-			field.addEventListener('input', update);
+			field.addEventListener('input', function () {
+				// A whole date and time at once into an empty field comes from the date picker, which fills
+				// the time with the current time. Typing goes through partly filled states (seen on keyup),
+				// so a typed time is left alone.
+				if (was_empty && field.value !== '') {
+					field.value = field.value.substring(0, 10) + 'T00:00';
+				}
+				update();
+			});
+			// Partly typed values fire no input event, so look again after each key
+			field.addEventListener('keyup', update);
 			field.addEventListener('change', update);
 			field.addEventListener('blur', update);
 			if (clear) {
