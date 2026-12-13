@@ -12,6 +12,18 @@
   `Enable` link.
 7. Settings under the Extensions tab.
 
+## Scheduling links
+
+Each link can have a **Show from** and a **Show until**, set in its edit form, so a seasonal or event link can be set up in advance and comes and goes on its own. The link still has to be enabled. **Repeat** chooses how the dates work:
+
+- **Once:** between two dates. Leave a side empty for no limit on that side.
+- **Every year:** between two days of the year, e.g. 1 December to 6 January.
+- **Every month:** between two days of the month, e.g. the 3rd to the 9th.
+
+Both days are included: without a time, the link appears at the start of the "Show from" day and stays until the end of the "Show until" day. With a time, it appears or leaves at that time. A window may wrap past the end of the year or month (1 December to 6 January, the 28th to the 3rd). A day a month doesn't have, such as the 31st or 29 February, means that month's last day.
+
+The form has a timezone selector for these times. It defaults to the admin's own board timezone and can be changed, and the link keeps the timezone it was saved with. The list of links shows each link's schedule in that timezone, and marks links that are not shown yet, have ended, or are not shown right now.
+
 ## Uninstall
 
 1. Navigate in the ACP to `Customise -> Extension Management -> Extensions`.
