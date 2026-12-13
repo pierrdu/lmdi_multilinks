@@ -27,7 +27,6 @@ class multilinks_module
 		$this->table = $table_prefix . 'lmdi_multilinks';
 
 		$language->add_lang ('acp_multilinks', 'lmdi/multilinks');
-		$template->assign_var('ML_TIMEZONE', $language->lang('ACP_ML_TIMEZONE', $user->timezone->getName()));
 		$this->tpl_name = 'acp_multilinks_body';
 		$this->page_title = $language->lang('ACP_MULTILINKS_TITLE');
 
@@ -99,6 +98,8 @@ class multilinks_module
 					$sql = "SELECT * FROM " . $this->table . " WHERE sort = $uid";
 					$result = $db->sql_query($sql);
 					$row = $db->sql_fetchrow($result);
+					$timezone = $this->link_timezone ($row['time_zone']);
+					phpbb_timezone_select ($template, $user, $timezone->getName(), true);
 					$template->assign_vars(array(
 						'URL_ID'		=> $uid,
 						'ANCHOR'		=> $row['anchor'],
@@ -113,8 +114,8 @@ class multilinks_module
 						'ICON_NO'		=> $row['usicon']==false ? 'CHECKED' : '',
 						'FILE_YES'	=> $row['usfile']==true ? 'CHECKED' : '',
 						'FILE_NO'		=> $row['usfile']==false ? 'CHECKED' : '',
-						'START_TIME'	=> $this->time_to_input ($row['start_time']),
-						'END_TIME'	=> $this->time_to_input ($row['end_time']),
+						'START_TIME'	=> $this->time_to_input ($row['start_time'], $timezone),
+						'END_TIME'	=> $this->time_to_input ($row['end_time'], $timezone),
 						'PP_ACTION'	=> $this->u_action . '&amp;action=edit&amp;ppap='.$ppap,
 						'S_ED_URL'	=> true,
 						'S_ED_PP'	=> $ppap == 'pp' ? true : false,
@@ -123,6 +124,7 @@ class multilinks_module
 					break;
 				// New item creation
 				case 'add' :
+					phpbb_timezone_select ($template, $user, $user->timezone->getName(), true);
 					$template->assign_vars(array(
 						'URL_ID'		=> -1,
 						'ANCHOR'		=> '',
@@ -242,7 +244,7 @@ class multilinks_module
 				'ENABLED'			=> $row['enabled'] ? $str_checked : $str_unchecked,
 				'GUESTS'			=> $row['guests'] ? $str_checked : $str_unchecked,
 				'BLANK'			=> $row['blank'] ? $str_checked : $str_unchecked,
-				'SCHEDULE'		=> $this->schedule_text ($row['start_time'], $row['end_time']),
+				'SCHEDULE'		=> $this->schedule_text ($row['start_time'], $row['end_time'], $row['time_zone']),
 				'SCHEDULE_STATE'	=> $this->schedule_state ($row['start_time'], $row['end_time']),
 				'U_ML_MOVE_UP'		=> $this->u_action . "&amp;action=move_up&amp;ppap=$ppap&amp;uid=$uid$str_pid&amp;hash=" . generate_link_hash($form_name),
 				'U_ML_MOVE_DOWN'	=> $this->u_action . "&amp;action=move_down&amp;ppap=$ppap&amp;uid=$uid$str_nid&amp;hash=" . generate_link_hash($form_name),
@@ -268,33 +270,51 @@ class multilinks_module
 
 
 	/**
-	* Unix timestamp => value of a datetime-local input, in the admin's timezone.
-	* 0 (no limit) gives an empty field.
+	* Timezone a link's times were entered in: the one stored with the link,
+	* or the admin's own if there is none (or it is no longer known to PHP).
 	*/
-	private function time_to_input ($time)
+	private function link_timezone ($tz_name)
 	{
 		global $user;
 
+		return $this->valid_timezone ($tz_name) ? new \DateTimeZone($tz_name) : $user->timezone;
+	}
+
+
+	/**
+	* Is this a timezone identifier PHP knows, such as "America/New_York"?
+	*/
+	private function valid_timezone ($tz_name)
+	{
+		return is_string ($tz_name) && $tz_name !== ''
+			&& in_array ($tz_name, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
+	}
+
+
+	/**
+	* Unix timestamp => value of a datetime-local input, in the given timezone.
+	* 0 (no limit) gives an empty field.
+	*/
+	private function time_to_input ($time, \DateTimeZone $timezone)
+	{
 		$time = (int) $time;
 		if (!$time)
 		{
 			return '';
 		}
 		$date = new \DateTime('@' . $time);
-		$date->setTimezone($user->timezone);
+		$date->setTimezone($timezone);
 		return $date->format('Y-m-d\TH:i');
 	}
 
 
 	/**
-	* Value of a datetime-local input, in the admin's timezone => Unix timestamp.
+	* Value of a datetime-local input, in the given timezone => Unix timestamp.
 	* Returns 0 for an empty field (no limit) and false if the value is not a valid date.
 	* Also accepts a space instead of the "T", for browsers which show a plain text field.
 	*/
-	private function input_to_time ($value)
+	private function input_to_time ($value, \DateTimeZone $timezone)
 	{
-		global $user;
-
 		$value = trim ($value);
 		if ($value === '')
 		{
@@ -303,7 +323,7 @@ class multilinks_module
 		$value = str_replace (' ', 'T', $value);
 		foreach (array('Y-m-d\TH:i:s', 'Y-m-d\TH:i') as $format)
 		{
-			$date = \DateTime::createFromFormat('!' . $format, $value, $user->timezone);
+			$date = \DateTime::createFromFormat('!' . $format, $value, $timezone);
 			// The round trip rejects overflowing values such as 2027-02-31
 			if ($date !== false && $date->format($format) === $value)
 			{
@@ -315,27 +335,46 @@ class multilinks_module
 
 
 	/**
-	* Display window for the list of links, e.g. "From 1 Feb 2027 until 1 May 2027".
+	* A time in the admin's date format, but in the link's timezone.
 	*/
-	private function schedule_text ($start, $end)
+	private function format_link_time ($time, \DateTimeZone $timezone)
 	{
-		global $user, $language;
+		global $user;
+
+		$date = $user->create_datetime('@' . (int) $time);
+		$date->setTimezone($timezone);
+		return $date->format('', true);
+	}
+
+
+	/**
+	* Display window for the list of links, in the link's timezone,
+	* e.g. "From 1 Feb 2027 until 1 May 2027 (America/New_York)".
+	*/
+	private function schedule_text ($start, $end, $tz_name)
+	{
+		global $language;
 
 		$start = (int) $start;
 		$end = (int) $end;
+		$timezone = $this->link_timezone ($tz_name);
 		if ($start && $end)
 		{
-			return $language->lang('ML_SCHEDULE_BETWEEN', $user->format_date($start), $user->format_date($end));
+			$text = $language->lang('ML_SCHEDULE_BETWEEN', $this->format_link_time($start, $timezone), $this->format_link_time($end, $timezone));
 		}
-		if ($start)
+		else if ($start)
 		{
-			return $language->lang('ML_SCHEDULE_FROM', $user->format_date($start));
+			$text = $language->lang('ML_SCHEDULE_FROM', $this->format_link_time($start, $timezone));
 		}
-		if ($end)
+		else if ($end)
 		{
-			return $language->lang('ML_SCHEDULE_UNTIL', $user->format_date($end));
+			$text = $language->lang('ML_SCHEDULE_UNTIL', $this->format_link_time($end, $timezone));
 		}
-		return $language->lang('ML_SCHEDULE_ALWAYS');
+		else
+		{
+			return $language->lang('ML_SCHEDULE_ALWAYS');
+		}
+		return $language->lang('ML_SCHEDULE_IN_TIMEZONE', $text, $timezone->getName());
 	}
 
 
@@ -380,8 +419,15 @@ class multilinks_module
 		$blank = (int) $request->variable('ml_blank', false);
 		$use_icon = (int) $request->variable('use_icon', false);
 		$use_file = (int) $request->variable('use_file', false);
-		$start_time = $this->input_to_time ($request->variable('ml_start', ''));
-		$end_time = $this->input_to_time ($request->variable('ml_end', ''));
+		$tz_name = $request->variable('ml_timezone', '');
+		if (!$this->valid_timezone ($tz_name))
+		{
+			trigger_error($language->lang('ACP_ML_TIMEZONE_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
+		}
+		$timezone = new \DateTimeZone($tz_name);
+		$start_time = $this->input_to_time ($request->variable('ml_start', ''), $timezone);
+		$end_time = $this->input_to_time ($request->variable('ml_end', ''), $timezone);
+		$tz_name = $db->sql_escape ($tz_name);
 		$sort = $uid;
 		// Display window: dates must parse, and the end must come after the start
 		foreach (array('ml_start' => $start_time, 'ml_end' => $end_time) as $field => $time)
@@ -416,8 +462,8 @@ class multilinks_module
 		if ($uid == -1)
 		{
 			$sql = "INSERT INTO ". $this->table ."
-				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests, start_time, end_time)
-				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests, $start_time, $end_time)";
+				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests, start_time, end_time, time_zone)
+				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests, $start_time, $end_time, '$tz_name')";
 			$db->sql_query($sql);
 			$uid = $db->sql_nextid();
 			$sql = "UPDATE " . $this->table . " SET sort = $uid WHERE item_id = $uid";
@@ -438,7 +484,8 @@ class multilinks_module
 				usfile = $use_file,
 				guests = $guests,
 				start_time = $start_time,
-				end_time = $end_time
+				end_time = $end_time,
+				time_zone = '$tz_name'
 				WHERE sort = $uid";
 			$db->sql_query($sql);
 		}

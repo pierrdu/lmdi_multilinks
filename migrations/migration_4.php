@@ -11,7 +11,8 @@ namespace lmdi\multilinks\migrations;
 
 /**
 * Optional display window for each link.
-* Both columns hold Unix timestamps; 0 means "no limit".
+* start_time and end_time hold Unix timestamps; 0 means "no limit".
+* time_zone is the timezone the admin entered them in, so the form shows them back the same way.
 */
 class migration_4 extends \phpbb\db\migration\migration
 {
@@ -35,6 +36,7 @@ class migration_4 extends \phpbb\db\migration\migration
 				$this->table_prefix . 'lmdi_multilinks' => array(
 					'start_time'	=> array('TIMESTAMP', 0),	// Shown from (0 = no start)
 					'end_time'	=> array('TIMESTAMP', 0),	// Hidden from (0 = no end)
+					'time_zone'	=> array('VCHAR:100', ''),	// Timezone the times were entered in
 				),
 			),
 		);
@@ -45,7 +47,7 @@ class migration_4 extends \phpbb\db\migration\migration
 	{
 		return array(
 			'drop_columns' => array(
-				$this->table_prefix . 'lmdi_multilinks' => array('start_time', 'end_time'),
+				$this->table_prefix . 'lmdi_multilinks' => array('start_time', 'end_time', 'time_zone'),
 				),
 		);
 	}
