@@ -29,6 +29,7 @@
 			<th>{{ lang('ML_URL') }}</th>
 			<th>{{ lang('ML_ENABLED') }}</th>
 			<th>{{ lang('ML_GUESTS') }}</th>
+			<th>{{ lang('ML_SCHEDULE') }}</th>
 			<th style="text-align: center;">{{ lang('ACTION') }}</th>
 		</tr>
 	</thead>
@@ -40,6 +41,7 @@
 			<td>{{ mlpp.URL }}</td>
 			<td>{{ mlpp.ENABLED }}</td>
 			<td>{{ mlpp.GUESTS }}</td>
+			<td>{{ mlpp.SCHEDULE }}{% if mlpp.SCHEDULE_STATE %} <em>({{ mlpp.SCHEDULE_STATE }})</em>{% endif %}</td>
 			<td class="actions" style="text-align: center;">
 				<span class="up-disabled" style="display:none;">{{ ICON_MOVE_UP_DISABLED }}</span>
 				<span class="up"><a href="{{ mlpp.U_ML_MOVE_UP }}">{{ ICON_MOVE_UP }}</a></span>
@@ -73,6 +75,7 @@
 			<th>{{ lang('ML_URL') }}</th>
 			<th>{{ lang('ML_ENABLED') }}</th>
 			<th>{{ lang('ML_GUESTS') }}</th>
+			<th>{{ lang('ML_SCHEDULE') }}</th>
 			<th style="text-align: center;">{{ lang('ACTION') }}</th>
 		</tr>
 	</thead>
@@ -84,6 +87,7 @@
 			<td>{{ mlap.URL }}</td>
 			<td>{{ mlap.ENABLED }}</td>
 			<td>{{ mlap.GUESTS }}</td>
+			<td>{{ mlap.SCHEDULE }}{% if mlap.SCHEDULE_STATE %} <em>({{ mlap.SCHEDULE_STATE }})</em>{% endif %}</td>
 			<td class="actions" style="text-align: center;">
 				<span class="up-disabled" style="display:none;">{{ ICON_MOVE_UP_DISABLED }}</span>
 				<span class="up"><a href="{{ mlap.U_ML_MOVE_UP }}">{{ ICON_MOVE_UP }}</a></span>
@@ -135,6 +139,54 @@
 			<dd><input type="checkbox" class="radio" id="ml_enabled" name="ml_enabled" value="1" {{ ENABLED }} /></dd>
 		</dl>
 		<dl>
+			<dt><label for="ml_recur">{{ lang('ACP_MULTILINK_RECUR') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_RECUR_EXPLAIN') }}</dt>
+			<dd><select id="ml_recur" name="ml_recur">
+				<option value="0"{% if RECUR == 0 %} selected="selected"{% endif %}>{{ lang('ACP_ML_RECUR_ONCE') }}</option>
+				<option value="1"{% if RECUR == 1 %} selected="selected"{% endif %}>{{ lang('ACP_ML_RECUR_YEARLY') }}</option>
+				<option value="2"{% if RECUR == 2 %} selected="selected"{% endif %}>{{ lang('ACP_ML_RECUR_MONTHLY') }}</option>
+			</select></dd>
+		</dl>
+		<dl>
+			<dt><label for="ml_start_date">{{ lang('ACP_MULTILINK_START') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_START_EXPLAIN') }}</dt>
+			<dd><input type="date" class="ml-datetime" id="ml_start_date" name="ml_start_date" data-group="ml_start" data-repeat="0" value="{{ START_DATE }}" placeholder="YYYY-MM-DD" title="{{ lang('ACP_ML_DATE') }}" />
+				<select class="ml-datetime" id="ml_start_day" name="ml_start_day" data-group="ml_start" data-repeat="1 2" title="{{ lang('ACP_ML_DAY') }}">
+					<option value="">{{ lang('ACP_ML_DAY') }}</option>
+					{% for day in loops.ml_days %}<option value="{{ day.VALUE }}"{% if day.VALUE == START_DAY %} selected="selected"{% endif %}>{{ day.VALUE }}</option>{% endfor %}
+				</select>
+				<select class="ml-datetime" id="ml_start_month" name="ml_start_month" data-group="ml_start" data-repeat="1" title="{{ lang('ACP_ML_MONTH') }}">
+					<option value="">{{ lang('ACP_ML_MONTH') }}</option>
+					{% for month in loops.ml_months %}<option value="{{ month.VALUE }}"{% if month.VALUE == START_MONTH %} selected="selected"{% endif %}>{{ month.LABEL }}</option>{% endfor %}
+				</select>
+				<input type="time" class="ml-datetime" id="ml_start_time" name="ml_start_time" data-group="ml_start" value="{{ START_TIME }}" placeholder="HH:MM" title="{{ lang('ACP_ML_TIME') }}" />
+				<input type="button" class="button2 ml-datetime-clear" data-target="ml_start" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
+		</dl>
+		<dl>
+			<dt><label for="ml_end_date">{{ lang('ACP_MULTILINK_END') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_END_EXPLAIN') }}</dt>
+			<dd><input type="date" class="ml-datetime" id="ml_end_date" name="ml_end_date" data-group="ml_end" data-repeat="0" value="{{ END_DATE }}" placeholder="YYYY-MM-DD" title="{{ lang('ACP_ML_DATE') }}" />
+				<select class="ml-datetime" id="ml_end_day" name="ml_end_day" data-group="ml_end" data-repeat="1 2" title="{{ lang('ACP_ML_DAY') }}">
+					<option value="">{{ lang('ACP_ML_DAY') }}</option>
+					{% for day in loops.ml_days %}<option value="{{ day.VALUE }}"{% if day.VALUE == END_DAY %} selected="selected"{% endif %}>{{ day.VALUE }}</option>{% endfor %}
+				</select>
+				<select class="ml-datetime" id="ml_end_month" name="ml_end_month" data-group="ml_end" data-repeat="1" title="{{ lang('ACP_ML_MONTH') }}">
+					<option value="">{{ lang('ACP_ML_MONTH') }}</option>
+					{% for month in loops.ml_months %}<option value="{{ month.VALUE }}"{% if month.VALUE == END_MONTH %} selected="selected"{% endif %}>{{ month.LABEL }}</option>{% endfor %}
+				</select>
+				<input type="time" class="ml-datetime" id="ml_end_time" name="ml_end_time" data-group="ml_end" value="{{ END_TIME }}" placeholder="HH:MM" title="{{ lang('ACP_ML_TIME') }}" />
+				<input type="button" class="button2 ml-datetime-clear" data-target="ml_end" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
+		</dl>
+		<dl>
+			<dt><label for="ml_timezone">{{ lang('ACP_MULTILINK_TIMEZONE') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_TIMEZONE_EXPLAIN') }}</dt>
+			<dd><select id="ml_timezone" name="ml_timezone">
+				{% for tz in loops.timezone_select %}
+				<optgroup label="{{ tz.LABEL }}">
+					{% for option in tz.timezone_options %}
+					<option title="{{ option.TITLE }}" value="{{ option.VALUE }}"{% if option.SELECTED %} selected="selected"{% endif %}>{{ option.LABEL }}</option>
+					{% endfor %}
+				</optgroup>
+				{% endfor %}
+			</select></dd>
+		</dl>
+		<dl>
 			<dt><label for="ml_guests">{{ lang('ACP_ML_HIDEGUESTS') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_HIDEGUESTS_EXPLAIN') }}</dt>
 			<dd><input type="checkbox" class="radio" id="ml_guests" name="ml_guests" value="1" {{ GUESTS }} /></dd>
 		</dl>
@@ -173,6 +225,63 @@ document.onreadystatechange = function() {
 		$('#ml_toggle').toggle($('#ml_icon_no').prop('checked'));
 	}).trigger('init_toggle');
 };
+
+// Schedule fields. The Repeat list shows the fields of its mode: a date for a link shown once,
+// a day and a month every year, a day every month. An empty date or time field looks empty
+// (browsers otherwise show today's date or the current time greyed out, which reads as a
+// disabled field), and each side gets a Clear button while any of its fields has a value.
+// Plain JavaScript: the ACP only loads jQuery in the footer, after this script.
+(function () {
+	var recur = document.getElementById('ml_recur');
+	if (!recur) {
+		return;
+	}
+	var is_empty = function (field) {
+		// badInput: partly typed, so the value is still '' but the field is not empty
+		return field.value === '' && !(field.validity && field.validity.badInput);
+	};
+	var in_mode = function (el) {
+		var modes = el.getAttribute('data-repeat');
+		return modes === null || (' ' + modes + ' ').indexOf(' ' + recur.value + ' ') >= 0;
+	};
+	var updates = [];
+	var clears = document.querySelectorAll('.ml-datetime-clear');
+	for (var i = 0; i < clears.length; i++) {
+		(function (clear) {
+			var fields = document.querySelectorAll('.ml-datetime[data-group="' + clear.getAttribute('data-target') + '"]');
+			var update = function () {
+				var all_empty = true;
+				for (var j = 0; j < fields.length; j++) {
+					var empty = is_empty(fields[j]);
+					fields[j].classList.toggle('ml-empty', empty);
+					fields[j].style.display = in_mode(fields[j]) ? '' : 'none';
+					all_empty = all_empty && (empty || !in_mode(fields[j]));
+				}
+				clear.style.display = all_empty ? 'none' : '';
+			};
+			for (var j = 0; j < fields.length; j++) {
+				// Partly typed values fire no input event, so look again after each key too
+				var events = ['input', 'change', 'blur', 'keyup'];
+				for (var k = 0; k < events.length; k++) {
+					fields[j].addEventListener(events[k], update);
+				}
+			}
+			clear.addEventListener('click', function () {
+				for (var j = 0; j < fields.length; j++) {
+					fields[j].value = '';
+				}
+				update();
+			});
+			updates.push(update);
+			update();
+		})(clears[i]);
+	}
+	recur.addEventListener('change', function () {
+		for (var i = 0; i < updates.length; i++) {
+			updates[i]();
+		}
+	});
+})();
 // ]]>
 </script>
 
