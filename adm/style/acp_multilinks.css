@@ -13,6 +13,13 @@ input.ml-datetime.ml-empty:not(:focus) {
 	color: transparent;
 }
 
+/* The ACP turns focused text red, and Safari draws the empty parts of a date field as a faded copy
+   of the text colour, which came out as a washed-out pink date. Keep the red focus border, but use
+   the normal text colour, so empty parts are the browser's usual grey and typed parts are dark. */
+input.ml-datetime:focus {
+	color: #111111;
+}
+
 .ml-datetime-clear {
 	margin-left: 4px;
 	vertical-align: middle;
