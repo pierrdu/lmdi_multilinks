@@ -140,11 +140,13 @@
 		</dl>
 		<dl>
 			<dt><label for="ml_start">{{ lang('ACP_MULTILINK_START') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_START_EXPLAIN') }}</dt>
-			<dd><input type="datetime-local" id="ml_start" name="ml_start" value="{{ START_TIME }}" placeholder="YYYY-MM-DD HH:MM" /></dd>
+			<dd><input type="datetime-local" class="ml-datetime" id="ml_start" name="ml_start" value="{{ START_TIME }}" placeholder="YYYY-MM-DD HH:MM" />
+				<input type="button" class="button2 ml-datetime-clear" data-target="ml_start" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
 		</dl>
 		<dl>
 			<dt><label for="ml_end">{{ lang('ACP_MULTILINK_END') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_END_EXPLAIN') }}</dt>
-			<dd><input type="datetime-local" id="ml_end" name="ml_end" value="{{ END_TIME }}" placeholder="YYYY-MM-DD HH:MM" /></dd>
+			<dd><input type="datetime-local" class="ml-datetime" id="ml_end" name="ml_end" value="{{ END_TIME }}" placeholder="YYYY-MM-DD HH:MM" />
+				<input type="button" class="button2 ml-datetime-clear" data-target="ml_end" value="{{ lang('ACP_ML_CLEAR') }}" /></dd>
 		</dl>
 		<dl>
 			<dt><label for="ml_timezone">{{ lang('ACP_MULTILINK_TIMEZONE') }}{{ lang('COLON') }}</label><br />{{ lang('ACP_ML_TIMEZONE_EXPLAIN') }}</dt>
@@ -197,6 +199,21 @@ document.onreadystatechange = function() {
 		$('#ml_toggle').toggle($('#ml_icon_no').prop('checked'));
 	}).trigger('init_toggle');
 };
+
+// Date fields: an empty one looks empty (browsers otherwise show today's date greyed out,
+// which reads as a disabled field), and one with a value gets a Clear button.
+$(function() {
+	$('input.ml-datetime').on('input change blur init_datetime', function() {
+		// badInput: partly typed, so the value is still '' but the field is not empty
+		var empty = this.value === '' && !(this.validity && this.validity.badInput);
+		$(this).toggleClass('ml-empty', empty);
+		$('.ml-datetime-clear[data-target="' + this.id + '"]').toggle(!empty);
+	}).trigger('init_datetime');
+
+	$('.ml-datetime-clear').on('click', function() {
+		$('#' + $(this).data('target')).val('').trigger('init_datetime');
+	});
+});
 // ]]>
 </script>
 

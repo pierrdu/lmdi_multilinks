@@ -2,3 +2,18 @@
 dl	{
 	font-family: Verdana,Helvetica,Arial,sans-serif,FontAwesome;
 }
+
+/* Show from / Show until: hide the browser's greyed-out placeholder date while a field is empty
+   and not being edited, so it looks like any other empty field rather than a disabled one. */
+input.ml-datetime.ml-empty:not(:focus)::-webkit-datetime-edit {
+	opacity: 0;
+}
+
+input.ml-datetime.ml-empty:not(:focus) {
+	color: transparent;
+}
+
+.ml-datetime-clear {
+	margin-left: 4px;
+	vertical-align: middle;
+}

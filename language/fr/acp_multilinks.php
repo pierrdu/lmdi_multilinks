@@ -67,6 +67,7 @@ $lang = array_merge($lang, array(
 	'ACP_ML_START_EXPLAIN'	=> 'Facultatif. Le lien apparaît dans la barre de navigation à cette date et à cette heure. Laissez vide pour l’afficher immédiatement.',
 	'ACP_MULTILINK_END'		=> 'Afficher jusqu’au',
 	'ACP_ML_END_EXPLAIN'	=> 'Facultatif. Le lien disparaît de la barre de navigation à cette date et à cette heure. Laissez vide pour l’afficher sans limite.',
+	'ACP_ML_CLEAR'			=> 'Effacer',
 	'ACP_MULTILINK_TIMEZONE'	=> 'Fuseau horaire',
 	'ACP_ML_TIMEZONE_EXPLAIN'	=> 'Le fuseau horaire des dates « Afficher à partir du » et « Afficher jusqu’au ». Par défaut, votre propre fuseau horaire sur le forum.',
 	'ACP_ML_TIMEZONE_INVALID'	=> 'Veuillez choisir un fuseau horaire dans la liste.',

@@ -67,6 +67,7 @@ $lang = array_merge($lang, array(
 	'ACP_ML_START_EXPLAIN'	=> 'Optional. The link appears in the navbar at this date and time. Leave empty to show it straight away.',
 	'ACP_MULTILINK_END'		=> 'Show until',
 	'ACP_ML_END_EXPLAIN'	=> 'Optional. The link leaves the navbar at this date and time. Leave empty to keep showing it.',
+	'ACP_ML_CLEAR'			=> 'Clear',
 	'ACP_MULTILINK_TIMEZONE'	=> 'Timezone',
 	'ACP_ML_TIMEZONE_EXPLAIN'	=> 'The timezone of the “Show from” and “Show until” times. Defaults to your own board timezone.',
 	'ACP_ML_TIMEZONE_INVALID'	=> 'Please choose a timezone from the list.',
