@@ -20,11 +20,10 @@ input.ml-datetime:focus {
 	color: #111111;
 }
 
-input.ml-datetime + input.ml-datetime {
-	margin-left: 4px;
+.ml-datetime {
+	margin-right: 4px;
 }
 
 .ml-datetime-clear {
-	margin-left: 4px;
 	vertical-align: middle;
 }

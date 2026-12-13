@@ -8,6 +8,8 @@
 
 namespace lmdi\multilinks\acp;
 
+use lmdi\multilinks\core\schedule;
+
 class multilinks_module
 {
 
@@ -114,14 +116,12 @@ class multilinks_module
 						'ICON_NO'		=> $row['usicon']==false ? 'CHECKED' : '',
 						'FILE_YES'	=> $row['usfile']==true ? 'CHECKED' : '',
 						'FILE_NO'		=> $row['usfile']==false ? 'CHECKED' : '',
-						'START_DATE'	=> $this->time_to_input ($row['start_time'], $timezone, 'Y-m-d'),
-						'START_TIME'	=> $this->time_to_input ($row['start_time'], $timezone, 'H:i'),
-						'END_DATE'	=> $this->time_to_input ($row['end_time'], $timezone, 'Y-m-d'),
-						'END_TIME'	=> $this->time_to_input ($row['end_time'], $timezone, 'H:i'),
 						'PP_ACTION'	=> $this->u_action . '&amp;action=edit&amp;ppap='.$ppap,
 						'S_ED_URL'	=> true,
 						'S_ED_PP'	=> $ppap == 'pp' ? true : false,
 						));
+					$template->assign_vars($this->schedule_form_vars ($row, $timezone));
+					$this->assign_date_options ();
 					$db->sql_freeresult($result);
 					break;
 				// New item creation
@@ -141,14 +141,14 @@ class multilinks_module
 						'ICON_NO'		=> '',
 						'FILE_YES'	=> '',
 						'FILE_NO'		=> 'CHECKED',
-						'START_DATE'	=> '',
-						'START_TIME'	=> '',
-						'END_DATE'	=> '',
-						'END_TIME'	=> '',
 						'PP_ACTION'	=> $this->u_action . '&amp;action=add&amp;ppap='.$ppap,
 						'S_ADD_URL'	=> true,
 						'S_ADD_PP'	=> $ppap == 'pp' ? true : false,
 						));
+					$template->assign_vars($this->schedule_form_vars (array(
+						'recur' => schedule::ONCE, 'start_time' => 0, 'end_time' => 0, 'recur_start' => '', 'recur_end' => '',
+						), $user->timezone));
+					$this->assign_date_options ();
 					break;
 				// Saving the new or edited item
 				case 'save' :
@@ -248,8 +248,8 @@ class multilinks_module
 				'ENABLED'			=> $row['enabled'] ? $str_checked : $str_unchecked,
 				'GUESTS'			=> $row['guests'] ? $str_checked : $str_unchecked,
 				'BLANK'			=> $row['blank'] ? $str_checked : $str_unchecked,
-				'SCHEDULE'		=> $this->schedule_text ($row['start_time'], $row['end_time'], $row['time_zone']),
-				'SCHEDULE_STATE'	=> $this->schedule_state ($row['start_time'], $row['end_time']),
+				'SCHEDULE'		=> $this->schedule_text ($row),
+				'SCHEDULE_STATE'	=> $this->schedule_state ($row),
 				'U_ML_MOVE_UP'		=> $this->u_action . "&amp;action=move_up&amp;ppap=$ppap&amp;uid=$uid$str_pid&amp;hash=" . generate_link_hash($form_name),
 				'U_ML_MOVE_DOWN'	=> $this->u_action . "&amp;action=move_down&amp;ppap=$ppap&amp;uid=$uid$str_nid&amp;hash=" . generate_link_hash($form_name),
 				'U_ML_EDIT'		=> $this->u_action . "&amp;action=edit&amp;ppap=$ppap&amp;uid=$uid",
@@ -281,17 +281,153 @@ class multilinks_module
 	{
 		global $user;
 
-		return $this->valid_timezone ($tz_name) ? new \DateTimeZone($tz_name) : $user->timezone;
+		return schedule::timezone ($tz_name, $user->timezone);
 	}
 
 
 	/**
-	* Is this a timezone identifier PHP knows, such as "America/New_York"?
+	* Timezone of a repeating link that has no usable one: the board's, as on the board itself.
 	*/
-	private function valid_timezone ($tz_name)
+	private function board_timezone ()
 	{
-		return is_string ($tz_name) && $tz_name !== ''
-			&& in_array ($tz_name, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true);
+		global $config;
+
+		return schedule::timezone (isset($config['board_timezone']) ? $config['board_timezone'] : '', new \DateTimeZone('UTC'));
+	}
+
+
+	/**
+	* Form values for a link's schedule: the repeat mode, and for each side a date (once),
+	* or a day and month (every year) or a day (every month), and a time.
+	*/
+	private function schedule_form_vars (array $row, \DateTimeZone $timezone)
+	{
+		$recur = (int) $row['recur'];
+		$vars = array('RECUR' => $recur);
+		foreach (array('START' => array('start_time', 'recur_start'), 'END' => array('end_time', 'recur_end')) as $side => $columns)
+		{
+			$vars[$side . '_DATE'] = '';
+			$vars[$side . '_TIME'] = '';
+			$vars[$side . '_DAY'] = '';
+			$vars[$side . '_MONTH'] = '';
+			$is_end = $side == 'END';
+			if ($recur == schedule::ONCE)
+			{
+				$time = (int) $row[$columns[0]];
+				$whole_day = $time && $this->time_to_input ($time, $timezone, 'H:i') === '00:00';
+				if ($whole_day && $is_end)
+				{
+					// Ends at midnight: shown through the day before
+					$date = new \DateTime('@' . $time);
+					$date->setTimezone($timezone);
+					$date->modify('-1 day');
+					$time = $date->getTimestamp();
+				}
+				$vars[$side . '_DATE'] = $this->time_to_input ($time, $timezone, 'Y-m-d');
+				$vars[$side . '_TIME'] = $whole_day ? '' : $this->time_to_input ($time, $timezone, 'H:i');
+			}
+			else if (($point = schedule::parse_point ($recur, $row[$columns[1]])) !== false)
+			{
+				$vars[$side . '_MONTH'] = $point[0] ? $point[0] : '';
+				$vars[$side . '_DAY'] = $point[1];
+				$vars[$side . '_TIME'] = $this->is_whole_day ($point, $is_end) ? '' : sprintf('%02d:%02d', $point[2], $point[3]);
+			}
+		}
+		return $vars;
+	}
+
+
+	/**
+	* Options of the day and month lists, with the board's month names.
+	*/
+	private function assign_date_options ()
+	{
+		global $template;
+
+		for ($month = 1; $month <= 12; $month++)
+		{
+			$template->assign_block_vars('ml_months', array('VALUE' => $month, 'LABEL' => $this->month_name ($month)));
+		}
+		for ($day = 1; $day <= 31; $day++)
+		{
+			$template->assign_block_vars('ml_days', array('VALUE' => $day));
+		}
+	}
+
+
+	private function month_name ($month)
+	{
+		global $language;
+
+		return $language->lang(array('datetime', gmdate('F', gmmktime(0, 0, 0, (int) $month, 1, 2024))));
+	}
+
+
+	/**
+	* A time input's value => array(hour, minute). Empty means midnight; false if it is not a time.
+	*/
+	private function parse_time_input ($time)
+	{
+		$time = trim ($time);
+		if ($time === '')
+		{
+			return array(0, 0);
+		}
+		if (!preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $time, $m) || (int) $m[1] > 23 || (int) $m[2] > 59)
+		{
+			return false;
+		}
+		return array((int) $m[1], (int) $m[2]);
+	}
+
+
+	/**
+	* A point of a repeating schedule, e.g. "1 December, 00:00" or "day 3, 00:00".
+	*/
+	private function point_text ($recur, array $point, $is_end)
+	{
+		global $language;
+
+		$time = sprintf('%02d:%02d', $point[2], $point[3]);
+		$whole_day = $this->is_whole_day ($point, $is_end);
+		if ($recur == schedule::YEARLY)
+		{
+			return $whole_day ? $language->lang('ML_SCHEDULE_DAY_MONTH', $point[1], $this->month_name ($point[0]))
+				: $language->lang('ML_SCHEDULE_DAY_MONTH_TIME', $point[1], $this->month_name ($point[0]), $time);
+		}
+		return $whole_day ? $language->lang('ML_SCHEDULE_DAY_OF_MONTH', $point[1])
+			: $language->lang('ML_SCHEDULE_DAY_OF_MONTH_TIME', $point[1], $time);
+	}
+
+
+	/**
+	* A start at 00:00 or an end at 24:00 covers the whole day, so it is shown as just the date.
+	*/
+	private function is_whole_day (array $point, $is_end)
+	{
+		return $is_end ? ($point[2] == 24 && $point[3] == 0) : ($point[2] == 0 && $point[3] == 0);
+	}
+
+
+	/**
+	* A moment of a link shown once: the date alone for a start at midnight, or for an end at
+	* midnight the day before (the last day shown); otherwise date and time.
+	*/
+	private function once_text ($time, \DateTimeZone $timezone, $is_end)
+	{
+		global $user, $language;
+
+		$date = $user->create_datetime('@' . (int) $time);
+		$date->setTimezone($timezone);
+		if ($date->format('H:i', true) !== '00:00')
+		{
+			return $date->format('', true);
+		}
+		if ($is_end)
+		{
+			$date->modify('-1 day');
+		}
+		return $date->format($language->lang('ML_SCHEDULE_DATE_FORMAT'), true);
 	}
 
 
@@ -340,10 +476,11 @@ class multilinks_module
 
 	/**
 	* Values of a date input and a time input, in the given timezone => Unix timestamp.
-	* An empty time means midnight. Returns 0 when both are empty (no limit), null for a time
-	* without a date, and false if they do not make a valid date and time.
+	* An empty time means the start of the day, or for an end the end of the day (the next midnight),
+	* so the end date is included. Returns 0 when both are empty (no limit), null for a time without
+	* a date, and false if they do not make a valid date and time.
 	*/
-	private function inputs_to_time ($date, $time, \DateTimeZone $timezone)
+	private function inputs_to_time ($date, $time, \DateTimeZone $timezone, $is_end = false)
 	{
 		$date = trim ($date);
 		$time = trim ($time);
@@ -360,20 +497,15 @@ class multilinks_module
 		{
 			return false;
 		}
-		return $this->input_to_time ($date . 'T' . ($time === '' ? '00:00' : $time), $timezone);
-	}
-
-
-	/**
-	* A time in the admin's date format, but in the link's timezone.
-	*/
-	private function format_link_time ($time, \DateTimeZone $timezone)
-	{
-		global $user;
-
-		$date = $user->create_datetime('@' . (int) $time);
-		$date->setTimezone($timezone);
-		return $date->format('', true);
+		$result = $this->input_to_time ($date . 'T' . ($time === '' ? '00:00' : $time), $timezone);
+		if ($result !== false && $time === '' && $is_end)
+		{
+			$end = new \DateTime('@' . $result);
+			$end->setTimezone($timezone);
+			$end->modify('+1 day');
+			$result = $end->getTimestamp();
+		}
+		return $result;
 	}
 
 
@@ -381,24 +513,38 @@ class multilinks_module
 	* Display window for the list of links, in the link's timezone,
 	* e.g. "From 1 Feb 2027 until 1 May 2027 (America/New_York)".
 	*/
-	private function schedule_text ($start, $end, $tz_name)
+	private function schedule_text (array $row)
 	{
 		global $language;
 
-		$start = (int) $start;
-		$end = (int) $end;
-		$timezone = $this->link_timezone ($tz_name);
+		$recur = (int) $row['recur'];
+		if ($recur != schedule::ONCE)
+		{
+			$start = schedule::parse_point ($recur, $row['recur_start']);
+			$end = schedule::parse_point ($recur, $row['recur_end']);
+			if ($start === false || $end === false)
+			{
+				return $language->lang('ML_SCHEDULE_INVALID');
+			}
+			$text = $language->lang($recur == schedule::YEARLY ? 'ML_SCHEDULE_YEARLY' : 'ML_SCHEDULE_MONTHLY',
+				$this->point_text ($recur, $start, false), $this->point_text ($recur, $end, true));
+			return $language->lang('ML_SCHEDULE_IN_TIMEZONE', $text, schedule::timezone ($row['time_zone'], $this->board_timezone ())->getName());
+		}
+
+		$start = (int) $row['start_time'];
+		$end = (int) $row['end_time'];
+		$timezone = $this->link_timezone ($row['time_zone']);
 		if ($start && $end)
 		{
-			$text = $language->lang('ML_SCHEDULE_BETWEEN', $this->format_link_time($start, $timezone), $this->format_link_time($end, $timezone));
+			$text = $language->lang('ML_SCHEDULE_BETWEEN', $this->once_text ($start, $timezone, false), $this->once_text ($end, $timezone, true));
 		}
 		else if ($start)
 		{
-			$text = $language->lang('ML_SCHEDULE_FROM', $this->format_link_time($start, $timezone));
+			$text = $language->lang('ML_SCHEDULE_FROM', $this->once_text ($start, $timezone, false));
 		}
 		else if ($end)
 		{
-			$text = $language->lang('ML_SCHEDULE_UNTIL', $this->format_link_time($end, $timezone));
+			$text = $language->lang('ML_SCHEDULE_UNTIL', $this->once_text ($end, $timezone, true));
 		}
 		else
 		{
@@ -409,19 +555,25 @@ class multilinks_module
 
 
 	/**
-	* Where the link stands in its display window right now: '' (inside it),
-	* the "not yet" text or the "ended" text.
+	* Where the link stands in its display window right now: '' (inside it), or for a link
+	* shown once the "not yet" or "ended" text, and for a repeating one the "not now" text.
 	*/
-	private function schedule_state ($start, $end)
+	private function schedule_state (array $row)
 	{
 		global $language;
 
 		$now = time();
-		if ((int) $end && (int) $end <= $now)
+		if ((int) $row['recur'] != schedule::ONCE)
+		{
+			return schedule::is_shown ($row, $now, $this->board_timezone ()) ? '' : $language->lang('ML_SCHEDULE_OFF_NOW');
+		}
+		$start = (int) $row['start_time'];
+		$end = (int) $row['end_time'];
+		if ($end && $end <= $now)
 		{
 			return $language->lang('ML_SCHEDULE_ENDED');
 		}
-		if ((int) $start > $now)
+		if ($start > $now)
 		{
 			return $language->lang('ML_SCHEDULE_UPCOMING');
 		}
@@ -450,20 +602,53 @@ class multilinks_module
 		$use_icon = (int) $request->variable('use_icon', false);
 		$use_file = (int) $request->variable('use_file', false);
 		$tz_name = $request->variable('ml_timezone', '');
-		if (!$this->valid_timezone ($tz_name))
+		if (!schedule::valid_timezone ($tz_name))
 		{
 			trigger_error($language->lang('ACP_ML_TIMEZONE_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
 		}
 		$timezone = new \DateTimeZone($tz_name);
 		$tz_name = $db->sql_escape ($tz_name);
 		$sort = $uid;
-		// Display window: a date (and optional time, midnight by default) that parses, and the end after the start
-		$times = array();
-		foreach (array('ml_start' => 'ACP_MULTILINK_START', 'ml_end' => 'ACP_MULTILINK_END') as $field => $label)
+		$recur = (int) $request->variable('ml_recur', schedule::ONCE);
+		if (!in_array ($recur, array(schedule::ONCE, schedule::YEARLY, schedule::MONTHLY), true))
+		{
+			$recur = schedule::ONCE;
+		}
+		$sides = array('ml_start' => 'ACP_MULTILINK_START', 'ml_end' => 'ACP_MULTILINK_END');
+		$times = array('ml_start' => 0, 'ml_end' => 0);
+		$points = array('ml_start' => '', 'ml_end' => '');
+		// Every year / every month: a day (and month) and an optional time (midnight) on both sides
+		foreach ($recur == schedule::ONCE ? array() : $sides as $field => $label)
+		{
+			$day = (int) $request->variable($field . '_day', 0);
+			$month = $recur == schedule::YEARLY ? (int) $request->variable($field . '_month', 0) : 0;
+			if (!$day || ($recur == schedule::YEARLY && !$month))
+			{
+				trigger_error($language->lang($recur == schedule::YEARLY ? 'ACP_ML_RECUR_NEED_DAY_MONTH' : 'ACP_ML_RECUR_NEED_DAY', $language->lang($label)) . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+			$time = $request->variable($field . '_time', '', true);
+			// No time: from the start of the day, or until the end of it (24:00)
+			$hour_minute = (trim ($time) === '' && $field == 'ml_end') ? array(24, 0) : $this->parse_time_input ($time);
+			if ($hour_minute === false)
+			{
+				trigger_error($language->lang('ACP_ML_TIME_INVALID', $time) . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+			$points[$field] = schedule::format_point ($recur, $month, $day, $hour_minute[0], $hour_minute[1]);
+			if (schedule::parse_point ($recur, $points[$field]) === false)
+			{
+				trigger_error($language->lang('ACP_ML_DAY_INVALID', $day . ' ' . $this->month_name ($month)) . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+		}
+		if ($recur != schedule::ONCE && $points['ml_start'] === $points['ml_end'])
+		{
+			trigger_error($language->lang('ACP_ML_RECUR_SAME') . adm_back_link($this->u_action), E_USER_WARNING);
+		}
+		// Once: a date (and optional time, midnight by default) that parses, and the end after the start
+		foreach ($recur == schedule::ONCE ? $sides : array() as $field => $label)
 		{
 			$date = $request->variable($field . '_date', '', true);
 			$time = $request->variable($field . '_time', '', true);
-			$times[$field] = $this->inputs_to_time ($date, $time, $timezone);
+			$times[$field] = $this->inputs_to_time ($date, $time, $timezone, $field == 'ml_end');
 			if ($times[$field] === null)
 			{
 				trigger_error($language->lang('ACP_ML_TIME_WITHOUT_DATE', $language->lang($label)) . adm_back_link($this->u_action), E_USER_WARNING);
@@ -475,6 +660,8 @@ class multilinks_module
 		}
 		$start_time = $times['ml_start'];
 		$end_time = $times['ml_end'];
+		$recur_start = $db->sql_escape ($points['ml_start']);
+		$recur_end = $db->sql_escape ($points['ml_end']);
 		if ($start_time && $end_time && $end_time <= $start_time)
 		{
 			trigger_error($language->lang('ACP_ML_END_BEFORE_START') . adm_back_link($this->u_action), E_USER_WARNING);
@@ -500,8 +687,8 @@ class multilinks_module
 		if ($uid == -1)
 		{
 			$sql = "INSERT INTO ". $this->table ."
-				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests, start_time, end_time, time_zone)
-				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests, $start_time, $end_time, '$tz_name')";
+				(anchor, title, icon, pict, url, ppap, enabled, blank, usicon, usfile, guests, start_time, end_time, time_zone, recur, recur_start, recur_end)
+				VALUES ('$anchor', '$title', '$icon', '$pict', '$url', $ppap, $enabled, $blank, $use_icon, $use_file, $guests, $start_time, $end_time, '$tz_name', $recur, '$recur_start', '$recur_end')";
 			$db->sql_query($sql);
 			$uid = $db->sql_nextid();
 			$sql = "UPDATE " . $this->table . " SET sort = $uid WHERE item_id = $uid";
@@ -523,7 +710,10 @@ class multilinks_module
 				guests = $guests,
 				start_time = $start_time,
 				end_time = $end_time,
-				time_zone = '$tz_name'
+				time_zone = '$tz_name',
+				recur = $recur,
+				recur_start = '$recur_start',
+				recur_end = '$recur_end'
 				WHERE sort = $uid";
 			$db->sql_query($sql);
 		}

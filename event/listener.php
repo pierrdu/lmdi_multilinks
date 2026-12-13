@@ -82,18 +82,34 @@ class listener implements EventSubscriberInterface
 	}
 
 
+	/**
+	* Timezone for a repeating link without a usable one of its own: the board's.
+	*/
+	private function board_timezone ()
+	{
+		$tz_name = isset($this->config['board_timezone']) ? $this->config['board_timezone'] : '';
+		return \lmdi\multilinks\core\schedule::timezone($tz_name, new \DateTimeZone('UTC'));
+	}
+
+
 	private function local_assign_block_vars($ppap, $block)
 	{
-		// Only links inside their display window (0 = no limit on that side)
+		// Only links inside their display window: once (0 = no limit on that side) in SQL,
+		// every year or every month in PHP, in the link's timezone
 		$now = time();
+		$recur_once = \lmdi\multilinks\core\schedule::ONCE;
 		$sql = "SELECT * FROM " . $this->table . "
 			WHERE ppap = $ppap AND enabled = 1
-				AND (start_time = 0 OR start_time <= $now)
-				AND (end_time = 0 OR end_time > $now)
+				AND (recur <> $recur_once
+					OR ((start_time = 0 OR start_time <= $now) AND (end_time = 0 OR end_time > $now)))
 			ORDER BY sort";
 		$result = $this->db->sql_query($sql);
 		while ($row = $this->db->sql_fetchrow($result))
 		{
+			if ((int) $row['recur'] != $recur_once && !\lmdi\multilinks\core\schedule::is_shown($row, $now, $this->board_timezone()))
+			{
+				continue;
+			}
 			$icon = $row['icon'];
 			$usicon = $row['usicon'];
 			$pict = $row['pict'];
