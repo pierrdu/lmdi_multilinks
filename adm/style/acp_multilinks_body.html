@@ -202,18 +202,33 @@ document.onreadystatechange = function() {
 
 // Date fields: an empty one looks empty (browsers otherwise show today's date greyed out,
 // which reads as a disabled field), and one with a value gets a Clear button.
-$(function() {
-	$('input.ml-datetime').on('input change blur init_datetime', function() {
-		// badInput: partly typed, so the value is still '' but the field is not empty
-		var empty = this.value === '' && !(this.validity && this.validity.badInput);
-		$(this).toggleClass('ml-empty', empty);
-		$('.ml-datetime-clear[data-target="' + this.id + '"]').toggle(!empty);
-	}).trigger('init_datetime');
-
-	$('.ml-datetime-clear').on('click', function() {
-		$('#' + $(this).data('target')).val('').trigger('init_datetime');
-	});
-});
+// Plain JavaScript: the ACP only loads jQuery in the footer, after this script.
+(function () {
+	var fields = document.querySelectorAll('input.ml-datetime');
+	for (var i = 0; i < fields.length; i++) {
+		(function (field) {
+			var clear = document.querySelector('.ml-datetime-clear[data-target="' + field.id + '"]');
+			var update = function () {
+				// badInput: partly typed, so the value is still '' but the field is not empty
+				var empty = field.value === '' && !(field.validity && field.validity.badInput);
+				field.classList.toggle('ml-empty', empty);
+				if (clear) {
+					clear.style.display = empty ? 'none' : '';
+				}
+			};
+			field.addEventListener('input', update);
+			field.addEventListener('change', update);
+			field.addEventListener('blur', update);
+			if (clear) {
+				clear.addEventListener('click', function () {
+					field.value = '';
+					update();
+				});
+			}
+			update();
+		})(fields[i]);
+	}
+})();
 // ]]>
 </script>
 
